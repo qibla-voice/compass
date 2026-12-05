@@ -37,7 +37,7 @@ var N4=["شمال","شرق","جنوب","غرب"];
 var N8=["شمال","شمال شرق","شرق","جنوب شرق","جنوب","جنوب غرب","غرب","شمال غرب"];
 var DEF4=["الشمال","الشرق","الجنوب","الغرب"];
 var DEF8=["الشمال","الشمال الشرقي","الشرق","الجنوب الشرقي","الجنوب","الجنوب الغربي","الغرب","الشمال الغربي"];
-var inWin=false,winT=0,lastBeep=0,ac=null,WIN_IN=5,WIN_OUT=6.5;
+var inWin=false,winT=0,WIN_IN=1,WIN_OUT=1.5;
 var mode=0,heading=null,cur=null,pending=null,pendTime=0,listening=false,voice=null,gotData=false,firstSpoken=false;
 var $=function(i){return document.getElementById(i)};
 function say(t){$("msg").textContent=t}
@@ -88,7 +88,7 @@ function onHeading(raw){
   if(!inWin){
     var t=Math.round(heading/st)*st%360,o=Math.abs(diff(heading,t));
     if(o<=WIN_IN){
-      inWin=true;winT=t;lastBeep=0;cur=n;pending=null;
+      inWin=true;winT=t;cur=n;pending=null;if(navigator.vibrate){try{navigator.vibrate(150)}catch(x){}}
       var m1="أنت في "+winName(t)+" بالظبط";say(m1);speak(m1);return;
     }
   }else{
@@ -110,27 +110,6 @@ function onHeading(raw){
   }
 }
 function winName(t){return mode===4?DEF4[t/90]:DEF8[t/45]}
-function beep(freq,ms){
-  if(!ac)return;
-  try{
-    var o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;
-    o.type="sine";o.frequency.value=freq;
-    g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(0.5,n+0.01);
-    g.gain.setValueAtTime(0.5,n+ms/1000-0.015);g.gain.linearRampToValueAtTime(0,n+ms/1000);
-    o.connect(g);g.connect(ac.destination);o.start(n);o.stop(n+ms/1000+0.02);
-  }catch(x){}
-}
-// closer to the exact degree: faster beeps, higher pitch, longer buzz
-function tick(){
-  if(!mode||!inWin||heading===null)return;
-  var off=Math.min(Math.abs(diff(heading,winT)),WIN_IN),k=1-off/WIN_IN;
-  var interval=110+(off/WIN_IN)*690,now=Date.now();
-  if(now-lastBeep<interval)return;
-  lastBeep=now;
-  beep(500+k*1000,off<=0.7?140:90);
-  if(navigator.vibrate){try{navigator.vibrate(Math.round(25+k*55))}catch(x){}}
-}
-setInterval(tick,30);
 function handler(e){
   var h=null;
   if(typeof e.webkitCompassHeading==="number"&&!isNaN(e.webkitCompassHeading)){h=e.webkitCompassHeading}
@@ -153,7 +132,7 @@ function listen(){
 function start(m){
   var go=function(){
     mode=m;cur=null;pending=null;inWin=false;
-    try{if(!ac){var AC=window.AudioContext||window.webkitAudioContext;if(AC)ac=new AC()}if(ac&&ac.resume)ac.resume()}catch(x){}
+
     $("b4").setAttribute("aria-pressed",m===4);$("b8").setAttribute("aria-pressed",m===8);
     $("rep").disabled=false;$("stop").disabled=false;
     listen();
