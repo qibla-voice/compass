@@ -18,6 +18,9 @@ button{font:inherit;width:100%;min-height:96px;border-radius:20px;border:0;backg
 button[aria-pressed="true"]{background:#8a1838;outline:4px solid #f5c542}
 button.sec{min-height:72px;font-size:1.4rem;background:#222;color:#fff}
 button:focus-visible{outline:4px solid #fff}
+.tg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tg button{min-height:72px;font-size:1.15rem;background:#222;color:#fff;border:2px solid #555;border-radius:16px}
+.tg button[aria-checked="true"]{background:#5a0f24;color:#f5c542;border-color:#f5c542}
 #msg{min-height:1.5em;text-align:center;font-size:1.2rem;color:#f5c542}
 </style>
 </head>
@@ -29,6 +32,11 @@ button:focus-visible{outline:4px solid #fff}
 <div class="box"><div class="l">الدرجة</div><div class="v" id="deg">--</div></div>
 <button class="sec" id="rep" disabled>كرر الاتجاه</button>
 <button class="sec" id="stop" disabled>إيقاف</button>
+<div class="tg" role="group" aria-label="إعدادات التنبيه">
+<button id="tSound" role="switch" aria-checked="true">الصوت</button>
+<button id="tSpeech" role="switch" aria-checked="true">الناطق</button>
+<button id="tVib" role="switch" aria-checked="true">الاهتزاز</button>
+</div>
 <div id="msg" role="status" aria-live="polite"></div>
 <script>
 if('serviceWorker' in navigator&&window.isSecureContext){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(function(){})})}
@@ -37,7 +45,11 @@ var N4=["شمال","شرق","جنوب","غرب"];
 var N8=["شمال","شمال شرق","شرق","جنوب شرق","جنوب","جنوب غرب","غرب","شمال غرب"];
 var DEF4=["الشمال","الشرق","الجنوب","الغرب"];
 var DEF8=["الشمال","الشمال الشرقي","الشرق","الجنوب الشرقي","الجنوب","الجنوب الغربي","الغرب","الشمال الغربي"];
-var inWin=false,winT=0,WIN_IN=1,WIN_OUT=1.5;
+var inWin=false,winT=0,WIN_IN=1,WIN_OUT=1.5,lastBeep=0,ac=null;
+var opt={sound:true,speech:true,vib:true};
+function loadOpt(){for(var k in opt){try{var v=localStorage.getItem("compass."+k);if(v==="0")opt[k]=false;else if(v==="1")opt[k]=true}catch(x){}}}
+function saveOpt(k){try{localStorage.setItem("compass."+k,opt[k]?"1":"0")}catch(x){}}
+loadOpt();
 var mode=0,heading=null,cur=null,pending=null,pendTime=0,listening=false,voice=null,gotData=false,firstSpoken=false;
 var $=function(i){return document.getElementById(i)};
 function say(t){$("msg").textContent=t}
@@ -49,7 +61,7 @@ function pickVoice(){
 }
 if("speechSynthesis" in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
 function speak(t,queue){
-  if(!("speechSynthesis" in window))return;
+  if(!opt.speech||!("speechSynthesis" in window))return;
   if(!queue)speechSynthesis.cancel();
   var u=new SpeechSynthesisUtterance(t);
   u.lang=voice?voice.lang:"ar-SA";if(voice)u.voice=voice;
@@ -88,7 +100,7 @@ function onHeading(raw){
   if(!inWin){
     var t=Math.round(heading/st)*st%360,o=Math.abs(diff(heading,t));
     if(o<=WIN_IN){
-      inWin=true;winT=t;cur=n;pending=null;if(navigator.vibrate){try{navigator.vibrate(150)}catch(x){}}
+      inWin=true;winT=t;cur=n;pending=null;vib(150);
       var m1="أنت في "+winName(t)+" بالظبط";say(m1);speak(m1);return;
     }
   }else{
@@ -109,6 +121,40 @@ function onHeading(raw){
     if(navigator.vibrate)navigator.vibrate(60);
   }
 }
+function vib(ms){if(opt.vib&&navigator.vibrate){try{navigator.vibrate(ms)}catch(x){}}}
+function beep(freq,ms){
+  if(!opt.sound||!ac)return;
+  try{
+    var o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;
+    o.type="sine";o.frequency.value=freq;
+    g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(0.5,n+0.01);
+    g.gain.setValueAtTime(0.5,n+ms/1000-0.015);g.gain.linearRampToValueAtTime(0,n+ms/1000);
+    o.connect(g);g.connect(ac.destination);o.start(n);o.stop(n+ms/1000+0.02);
+  }catch(x){}
+}
+// inside the 1 degree window: closer to the exact degree = faster, higher beeps
+function tick(){
+  if(!mode||!inWin||heading===null)return;
+  if(!opt.sound&&!opt.vib)return;
+  var off=Math.min(Math.abs(diff(heading,winT)),WIN_IN),k=1-off/WIN_IN;
+  var interval=110+(off/WIN_IN)*690,now=Date.now();
+  if(now-lastBeep<interval)return;
+  lastBeep=now;
+  beep(500+k*1000,off<=0.3?140:90);
+  vib(Math.round(25+k*55));
+}
+setInterval(tick,30);
+function ensureAudio(){try{if(!ac){var AC=window.AudioContext||window.webkitAudioContext;if(AC)ac=new AC()}if(ac&&ac.resume)ac.resume()}catch(x){}}
+var TG={sound:["tSound","الصوت"],speech:["tSpeech","الناطق"],vib:["tVib","الاهتزاز"]};
+function paintTg(k){var b=$(TG[k][0]);b.setAttribute("aria-checked",opt[k]?"true":"false");b.textContent=TG[k][1]+": "+(opt[k]?"شغال":"متوقف")}
+function toggle(k){
+  opt[k]=!opt[k];saveOpt(k);paintTg(k);
+  if(k==="speech"){if(!opt.speech){try{speechSynthesis.cancel()}catch(x){}}else{speak("الناطق شغال")}}
+  if(k==="vib"&&!opt.vib){try{if(navigator.vibrate)navigator.vibrate(0)}catch(x){}}
+  if(k==="sound"&&opt.sound)ensureAudio();
+  say(TG[k][1]+(opt[k]?" شغال":" متوقف"));
+}
+Object.keys(TG).forEach(function(k){paintTg(k);$(TG[k][0]).onclick=function(){toggle(k)}});
 function winName(t){return mode===4?DEF4[t/90]:DEF8[t/45]}
 function handler(e){
   var h=null;
@@ -131,7 +177,7 @@ function listen(){
 }
 function start(m){
   var go=function(){
-    mode=m;cur=null;pending=null;inWin=false;
+    mode=m;cur=null;pending=null;inWin=false;ensureAudio();
 
     $("b4").setAttribute("aria-pressed",m===4);$("b8").setAttribute("aria-pressed",m===8);
     $("rep").disabled=false;$("stop").disabled=false;
@@ -148,7 +194,7 @@ $("b4").onclick=function(){start(4)};
 $("b8").onclick=function(){start(8)};
 $("rep").onclick=function(){if(heading!==null){speak(nameFor(heading))}};
 $("stop").onclick=function(){
-  mode=0;cur=null;pending=null;inWin=false;speechSynthesis.cancel();
+  mode=0;cur=null;pending=null;inWin=false;speechSynthesis.cancel();if(navigator.vibrate)navigator.vibrate(0);
   $("b4").setAttribute("aria-pressed","false");$("b8").setAttribute("aria-pressed","false");
   $("dir").textContent="تم الإيقاف";$("rep").disabled=true;$("stop").disabled=true;say("تم الإيقاف.");
 };
