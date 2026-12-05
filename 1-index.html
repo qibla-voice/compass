@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>بوصلة الاتجاهات بالصوت</title>
+<meta name="description" content="بوصلة تنطق الاتجاه بالصوت: شمال وجنوب وشرق وغرب، والاتجاهات الفرعية. متوافقة مع قارئ الشاشة للمكفوفين.">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#000;color:#fff;font-family:system-ui,"Noto Naskh Arabic",Arial,sans-serif}
+body{min-height:100vh;padding:16px;display:flex;flex-direction:column;gap:14px}
+h1{font-size:1.6rem;margin:0;text-align:center}
+.box{border:2px solid #fff;border-radius:16px;padding:14px;text-align:center}
+.box .l{font-size:1.1rem;color:#ddd}
+.box .v{font-size:2.6rem;font-weight:bold;margin-top:6px}
+button{font:inherit;width:100%;min-height:96px;border-radius:20px;border:0;background:#5a0f24;color:#f5c542;font-size:1.7rem;font-weight:bold;padding:12px;cursor:pointer}
+button[aria-pressed="true"]{background:#8a1838;outline:4px solid #f5c542}
+button.sec{min-height:72px;font-size:1.4rem;background:#222;color:#fff}
+button:focus-visible{outline:4px solid #fff}
+#msg{min-height:1.5em;text-align:center;font-size:1.2rem;color:#f5c542}
+</style>
+</head>
+<body>
+<h1>بوصلة الاتجاهات بالصوت</h1>
+<button id="b4" aria-pressed="false">الاتجاهات الرئيسية فقط<br><small>شمال، جنوب، شرق، غرب</small></button>
+<button id="b8" aria-pressed="false">الرئيسية والفرعية معا<br><small>ثمانية اتجاهات</small></button>
+<div class="box"><div class="l">الاتجاه الحالي</div><div class="v" id="dir">لم تبدأ بعد</div></div>
+<div class="box"><div class="l">الدرجة</div><div class="v" id="deg">--</div></div>
+<button class="sec" id="rep" disabled>كرر الاتجاه</button>
+<button class="sec" id="stop" disabled>إيقاف</button>
+<div id="msg" role="status" aria-live="polite"></div>
+<script>
+(function(){
+var N4=["شمال","شرق","جنوب","غرب"];
+var N8=["شمال","شمال شرق","شرق","جنوب شرق","جنوب","جنوب غرب","غرب","شمال غرب"];
+var mode=0,heading=null,cur=null,pending=null,pendTime=0,listening=false,voice=null;
+var $=function(i){return document.getElementById(i)};
+function say(t){$("msg").textContent=t}
+function pickVoice(){
+  var vs=speechSynthesis.getVoices();
+  var order=["ar-EG","ar-SA"];
+  for(var i=0;i<order.length;i++){for(var j=0;j<vs.length;j++){if(vs[j].lang.replace("_","-")===order[i]){voice=vs[j];return}}}
+  for(var k=0;k<vs.length;k++){if(vs[k].lang.toLowerCase().indexOf("ar")===0){voice=vs[k];return}}
+}
+if("speechSynthesis" in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
+function speak(t){
+  if(!("speechSynthesis" in window))return;
+  speechSynthesis.cancel();
+  var u=new SpeechSynthesisUtterance(t);
+  u.lang=voice?voice.lang:"ar-SA";if(voice)u.voice=voice;
+  speechSynthesis.speak(u);
+}
+function nameFor(h){
+  if(mode===4){return N4[Math.floor(((h+45)%360)/90)]}
+  return N8[Math.floor(((h+22.5)%360)/45)];
+}
+function norm(h){return ((h%360)+360)%360}
+function onHeading(h){
+  heading=norm(h);
+  $("deg").textContent=Math.round(heading)+" درجة";
+  if(!mode)return;
+  var n=nameFor(heading);
+  $("dir").textContent=n;
+  if(n!==cur){
+    if(n!==pending){pending=n;pendTime=Date.now();return}
+    if(Date.now()-pendTime>=350){
+      cur=n;speak(n);
+      if(navigator.vibrate)navigator.vibrate(60);
+    }
+  }else{pending=null}
+}
+function handler(e){
+  var h=null;
+  if(typeof e.webkitCompassHeading==="number"){h=e.webkitCompassHeading}
+  else if(e.absolute&&typeof e.alpha==="number"){h=360-e.alpha}
+  else if(e.type==="deviceorientationabsolute"&&typeof e.alpha==="number"){h=360-e.alpha}
+  if(h===null)return;
+  if(typeof screen!=="undefined"&&screen.orientation&&screen.orientation.angle){h=h+screen.orientation.angle}
+  onHeading(h);
+}
+var gotData=false;
+function wrapped(e){gotData=true;handler(e)}
+function listen(){
+  if(listening)return;listening=true;
+  window.addEventListener("deviceorientationabsolute",wrapped,true);
+  window.addEventListener("deviceorientation",function(e){
+    if(typeof e.webkitCompassHeading==="number"||(!("ondeviceorientationabsolute" in window)&&e.absolute)){wrapped(e)}
+  },true);
+  setTimeout(function(){if(!gotData){say("لا أستطيع قراءة حساس الاتجاه في هذا الجهاز أو المتصفح.");speak("لا أستطيع قراءة حساس الاتجاه في هذا الجهاز")}},3000);
+}
+function start(m){
+  var go=function(){
+    mode=m;cur=null;pending=null;
+    $("b4").setAttribute("aria-pressed",m===4);$("b8").setAttribute("aria-pressed",m===8);
+    $("rep").disabled=false;$("stop").disabled=false;
+    listen();
+    say(m===4?"الاتجاهات الرئيسية. لف ببطء وسأنطق الاتجاه.":"الرئيسية والفرعية. لف ببطء وسأنطق الاتجاه.");
+    speak(m===4?"الاتجاهات الرئيسية. لف ببطء":"الرئيسية والفرعية. لف ببطء");
+    if(heading!==null){setTimeout(function(){cur=null;onHeading(heading)},1800)}
+  };
+  if(typeof DeviceOrientationEvent!=="undefined"&&typeof DeviceOrientationEvent.requestPermission==="function"){
+    DeviceOrientationEvent.requestPermission().then(function(r){if(r==="granted")go();else say("لم يتم السماح بالوصول إلى حساس الاتجاه.")}).catch(function(){say("تعذر تشغيل حساس الاتجاه.")});
+  }else go();
+}
+$("b4").onclick=function(){start(4)};
+$("b8").onclick=function(){start(8)};
+$("rep").onclick=function(){if(heading!==null){speak(nameFor(heading))}};
+$("stop").onclick=function(){
+  mode=0;cur=null;pending=null;speechSynthesis.cancel();
+  $("b4").setAttribute("aria-pressed","false");$("b8").setAttribute("aria-pressed","false");
+  $("dir").textContent="تم الإيقاف";$("rep").disabled=true;$("stop").disabled=true;say("تم الإيقاف.");
+};
+})();
+</script>
+</body>
+</html>
