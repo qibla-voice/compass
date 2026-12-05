@@ -31,6 +31,8 @@ button:focus-visible{outline:4px solid #fff}
 #go{min-height:120px;font-size:2.2rem;background:#f5c542;color:#000;border:4px solid #fff;border-radius:24px}
 #go:focus-visible{outline:6px solid #7fd0ff}
 h1:focus{outline:none}
+a.sec{display:block;text-align:center;text-decoration:none;min-height:72px;line-height:48px;padding:12px;border-radius:20px;background:#222;color:#fff;font-size:1.4rem;font-weight:bold}
+a.sec:focus-visible{outline:4px solid #fff}
 #msg{min-height:1.5em;text-align:center;font-size:1.2rem;color:#f5c542}
 </style>
 </head>
@@ -49,6 +51,7 @@ h1:focus{outline:none}
 <li>زر الرجوع يغلق الوضع المفتوح فقط، ولا يخرجك من التطبيق.</li>
 </ol>
 <button id="go">ابدأ في تحديد الاتجاه</button>
+<a class="sec" href="https://qibla-voice.github.io/projects/">مشاريعي</a>
 </section>
 <div id="app" hidden>
 <h1 id="aT" tabindex="-1">بوصلة الاتجاهات بالصوت</h1>
@@ -64,6 +67,7 @@ h1:focus{outline:none}
 <button id="tVib" role="switch" aria-checked="true">الاهتزاز</button>
 </div>
 <div id="msg" role="status" aria-live="polite"></div>
+<a class="sec" href="https://qibla-voice.github.io/projects/">مشاريعي</a>
 </div>
 <script>
 if('serviceWorker' in navigator&&window.isSecureContext){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(function(){})})}
