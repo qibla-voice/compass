@@ -46,6 +46,7 @@ var N8=["شمال","شمال شرق","شرق","جنوب شرق","جنوب","جن
 var DEF4=["الشمال","الشرق","الجنوب","الغرب"];
 var DEF8=["الشمال","الشمال الشرقي","الشرق","الجنوب الشرقي","الجنوب","الجنوب الغربي","الغرب","الشمال الغربي"];
 var inWin=false,winT=0,WIN_IN=1,WIN_OUT=1.5,lastBeep=0,ac=null;
+var annName=null,annStep=null;
 var opt={sound:true,speech:true,vib:true};
 function loadOpt(){for(var k in opt){try{var v=localStorage.getItem("compass."+k);if(v==="0")opt[k]=false;else if(v==="1")opt[k]=true}catch(x){}}}
 function saveOpt(k){try{localStorage.setItem("compass."+k,opt[k]?"1":"0")}catch(x){}}
@@ -64,7 +65,7 @@ function speak(t,queue){
   if(!opt.speech||!("speechSynthesis" in window))return;
   if(!queue)speechSynthesis.cancel();
   var u=new SpeechSynthesisUtterance(t);
-  u.lang=voice?voice.lang:"ar-SA";if(voice)u.voice=voice;
+  u.lang=voice?voice.lang:"ar-SA";if(voice)u.voice=voice;u.rate=1.35;
   speechSynthesis.speak(u);
 }
 function nameFor(h){
@@ -100,27 +101,34 @@ function onHeading(raw){
   if(!inWin){
     var t=Math.round(heading/st)*st%360,o=Math.abs(diff(heading,t));
     if(o<=WIN_IN){
-      inWin=true;winT=t;cur=n;pending=null;vib(150);
-      var m1="أنت في "+winName(t)+" بالظبط";say(m1);speak(m1);return;
+      inWin=true;winT=t;cur=n;pending=null;annName=n;annStep=Math.floor(heading/5)%72;vib(150);
+      var m1=t+" "+(mode===4?N4[t/90]:N8[t/45])+" بالظبط";say(m1);speak(m1);return;
     }
   }else{
     if(Math.abs(diff(heading,winT))>WIN_OUT){
       inWin=false;
       var m2="خرجت من "+winName(winT);say(m2);speak(m2);
-      cur=n;pending=null;speak(n,true);return;
+      cur=n;pending=null;annName=n;annStep=Math.floor(heading/5)%72;speak(spoken(heading,n),true);return;
     }
-    cur=n;pending=null;return;
+    cur=n;pending=null;annName=n;annStep=Math.floor(heading/5)%72;return;
   }
-  if(n===cur){pending=null;return}
-  if(cur===null){ // first reading after pressing a mode button: speak at once, after the intro
-    cur=n;pending=null;speak(n,true);return;
+  var step=Math.floor(heading/5)%72;
+  if(annName===null){ // first reading after pressing a mode button: speak at once, after the intro
+    cur=n;annName=n;annStep=step;pending=null;speak(spoken(heading,n),true);return;
   }
-  if(n!==pending){pending=n;pendTime=Date.now();return}
-  if(Date.now()-pendTime>=350){
-    cur=n;pending=null;speak(n);
-    if(navigator.vibrate)navigator.vibrate(60);
+  var go=false,nameChanged=false;
+  if(n!==annName){
+    if(n!==pending){pending=n;pendTime=Date.now()}
+    else if(Date.now()-pendTime>=150){go=true;nameChanged=true}
+  }else pending=null;
+  if(!go){var dd=diff(heading,annStep*5);if(dd>=5.5||dd<-0.5)go=true}
+  if(go){
+    cur=n;annName=n;annStep=step;pending=null;
+    speak(spoken(heading,n));
+    if(nameChanged)vib(60);
   }
 }
+function spoken(h,n){return (Math.floor(h)%360)+" "+n}
 function vib(ms){if(opt.vib&&navigator.vibrate){try{navigator.vibrate(ms)}catch(x){}}}
 function beep(freq,ms){
   if(!opt.sound||!ac)return;
@@ -177,7 +185,7 @@ function listen(){
 }
 function start(m){
   var go=function(){
-    mode=m;cur=null;pending=null;inWin=false;ensureAudio();
+    mode=m;cur=null;pending=null;inWin=false;annName=null;annStep=null;ensureAudio();
 
     $("b4").setAttribute("aria-pressed",m===4);$("b8").setAttribute("aria-pressed",m===8);
     $("rep").disabled=false;$("stop").disabled=false;
@@ -192,9 +200,9 @@ function start(m){
 }
 $("b4").onclick=function(){start(4)};
 $("b8").onclick=function(){start(8)};
-$("rep").onclick=function(){if(heading!==null){speak(nameFor(heading))}};
+$("rep").onclick=function(){if(heading!==null){speak(spoken(heading,nameFor(heading)))}};
 $("stop").onclick=function(){
-  mode=0;cur=null;pending=null;inWin=false;speechSynthesis.cancel();if(navigator.vibrate)navigator.vibrate(0);
+  mode=0;cur=null;pending=null;inWin=false;annName=null;annStep=null;speechSynthesis.cancel();if(navigator.vibrate)navigator.vibrate(0);
   $("b4").setAttribute("aria-pressed","false");$("b8").setAttribute("aria-pressed","false");
   $("dir").textContent="تم الإيقاف";$("rep").disabled=true;$("stop").disabled=true;say("تم الإيقاف.");
 };
