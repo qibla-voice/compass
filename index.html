@@ -53,8 +53,9 @@ function speak(t,queue){
   speechSynthesis.speak(u);
 }
 function nameFor(h){
-  if(mode===4){return N4[Math.floor(((h+45)%360)/90)]}
-  return N8[Math.floor(((h+22.5)%360)/45)];
+  h=norm(h);
+  if(mode===4){return N4[Math.floor(h/90)%4]}
+  return N8[Math.floor(h/45)%8];
 }
 function rad(d){return d*Math.PI/180}
 function deg(r){return r*180/Math.PI}
@@ -76,7 +77,7 @@ function headingFromEuler(alpha,beta,gamma){
 }
 function onHeading(raw){
   if(heading===null)heading=raw;else heading=norm(heading+diff(raw,heading)*0.4);
-  $("deg").textContent=Math.round(heading)%360+" درجة";
+  $("deg").textContent=Math.floor(heading)%360+" درجة";
   if(!mode)return;
   var n=nameFor(heading);
   $("dir").textContent=n;
