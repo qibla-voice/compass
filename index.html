@@ -32,6 +32,7 @@ button:focus-visible{outline:4px solid #fff}
 <div id="msg" role="status" aria-live="polite"></div>
 <script>
 (function(){
+if('serviceWorker' in navigator&&window.isSecureContext){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(function(){})})}
 var N4=["شمال","شرق","جنوب","غرب"];
 var N8=["شمال","شمال شرق","شرق","جنوب شرق","جنوب","جنوب غرب","غرب","شمال غرب"];
 var mode=0,heading=null,cur=null,pending=null,pendTime=0,listening=false,voice=null;
