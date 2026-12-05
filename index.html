@@ -31,11 +31,11 @@ button:focus-visible{outline:4px solid #fff}
 <button class="sec" id="stop" disabled>إيقاف</button>
 <div id="msg" role="status" aria-live="polite"></div>
 <script>
-(function(){
 if('serviceWorker' in navigator&&window.isSecureContext){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js',{scope:'./'}).catch(function(){})})}
+(function(){
 var N4=["شمال","شرق","جنوب","غرب"];
 var N8=["شمال","شمال شرق","شرق","جنوب شرق","جنوب","جنوب غرب","غرب","شمال غرب"];
-var mode=0,heading=null,cur=null,pending=null,pendTime=0,listening=false,voice=null;
+var mode=0,heading=null,cur=null,pending=null,pendTime=0,listening=false,voice=null,gotData=false,firstSpoken=false;
 var $=function(i){return document.getElementById(i)};
 function say(t){$("msg").textContent=t}
 function pickVoice(){
@@ -45,9 +45,9 @@ function pickVoice(){
   for(var k=0;k<vs.length;k++){if(vs[k].lang.toLowerCase().indexOf("ar")===0){voice=vs[k];return}}
 }
 if("speechSynthesis" in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
-function speak(t){
+function speak(t,queue){
   if(!("speechSynthesis" in window))return;
-  speechSynthesis.cancel();
+  if(!queue)speechSynthesis.cancel();
   var u=new SpeechSynthesisUtterance(t);
   u.lang=voice?voice.lang:"ar-SA";if(voice)u.voice=voice;
   speechSynthesis.speak(u);
@@ -56,39 +56,58 @@ function nameFor(h){
   if(mode===4){return N4[Math.floor(((h+45)%360)/90)]}
   return N8[Math.floor(((h+22.5)%360)/45)];
 }
+function rad(d){return d*Math.PI/180}
+function deg(r){return r*180/Math.PI}
 function norm(h){return ((h%360)+360)%360}
-function onHeading(h){
-  heading=norm(h);
-  $("deg").textContent=Math.round(heading)+" درجة";
+function diff(a,b){return ((a-b)%360+540)%360-180}
+// Heading from alpha,beta,gamma (W3C angles, alpha from north, x=East, y=North).
+// Phone flat: direction of the top edge (plus screen rotation). Phone upright: direction the back faces.
+function headingFromEuler(alpha,beta,gamma){
+  var a=rad(alpha),b=rad(beta),g=rad(gamma);
+  var cA=Math.cos(a),sA=Math.sin(a),cB=Math.cos(b),sB=Math.sin(b),cG=Math.cos(g),sG=Math.sin(g);
+  var tx=-sA*cB,ty=cA*cB;
+  var bx=-(cA*sG+sA*sB*cG),by=-(sA*sG-cA*sB*cG);
+  var mt=Math.sqrt(tx*tx+ty*ty),mb=Math.sqrt(bx*bx+by*by);
+  if(mt>=mb){
+    var ang=(screen.orientation&&typeof screen.orientation.angle==="number")?screen.orientation.angle:(typeof window.orientation==="number"?norm(window.orientation):0);
+    return norm(deg(Math.atan2(tx,ty))+ang);
+  }
+  return norm(deg(Math.atan2(bx,by)));
+}
+function onHeading(raw){
+  if(heading===null)heading=raw;else heading=norm(heading+diff(raw,heading)*0.4);
+  $("deg").textContent=Math.round(heading)%360+" درجة";
   if(!mode)return;
   var n=nameFor(heading);
   $("dir").textContent=n;
-  if(n!==cur){
-    if(n!==pending){pending=n;pendTime=Date.now();return}
-    if(Date.now()-pendTime>=350){
-      cur=n;speak(n);
-      if(navigator.vibrate)navigator.vibrate(60);
-    }
-  }else{pending=null}
+  if(n===cur){pending=null;return}
+  if(cur===null){ // first reading after pressing a mode button: speak at once, after the intro
+    cur=n;pending=null;speak(n,true);return;
+  }
+  if(n!==pending){pending=n;pendTime=Date.now();return}
+  if(Date.now()-pendTime>=350){
+    cur=n;pending=null;speak(n);
+    if(navigator.vibrate)navigator.vibrate(60);
+  }
 }
 function handler(e){
   var h=null;
-  if(typeof e.webkitCompassHeading==="number"){h=e.webkitCompassHeading}
-  else if(e.absolute&&typeof e.alpha==="number"){h=360-e.alpha}
-  else if(e.type==="deviceorientationabsolute"&&typeof e.alpha==="number"){h=360-e.alpha}
+  if(typeof e.webkitCompassHeading==="number"&&!isNaN(e.webkitCompassHeading)){h=e.webkitCompassHeading}
+  else if((e.type==="deviceorientationabsolute"||e.absolute===true)&&e.alpha!=null&&e.beta!=null&&e.gamma!=null){
+    h=headingFromEuler(e.alpha,e.beta,e.gamma);
+  }
   if(h===null)return;
-  if(typeof screen!=="undefined"&&screen.orientation&&screen.orientation.angle){h=h+screen.orientation.angle}
+  gotData=true;
   onHeading(h);
 }
-var gotData=false;
-function wrapped(e){gotData=true;handler(e)}
 function listen(){
   if(listening)return;listening=true;
-  window.addEventListener("deviceorientationabsolute",wrapped,true);
-  window.addEventListener("deviceorientation",function(e){
-    if(typeof e.webkitCompassHeading==="number"||(!("ondeviceorientationabsolute" in window)&&e.absolute)){wrapped(e)}
-  },true);
-  setTimeout(function(){if(!gotData){say("لا أستطيع قراءة حساس الاتجاه في هذا الجهاز أو المتصفح.");speak("لا أستطيع قراءة حساس الاتجاه في هذا الجهاز")}},3000);
+  window.addEventListener("deviceorientationabsolute",handler,true);
+  window.addEventListener("deviceorientation",handler,true);
+  setTimeout(function(){if(!gotData){
+    var m="لا أستطيع قراءة البوصلة في هذا الجهاز أو المتصفح.";
+    say(m);speak(m);$("dir").textContent="البوصلة غير متاحة";
+  }},3000);
 }
 function start(m){
   var go=function(){
@@ -96,9 +115,9 @@ function start(m){
     $("b4").setAttribute("aria-pressed",m===4);$("b8").setAttribute("aria-pressed",m===8);
     $("rep").disabled=false;$("stop").disabled=false;
     listen();
-    say(m===4?"الاتجاهات الرئيسية. لف ببطء وسأنطق الاتجاه.":"الرئيسية والفرعية. لف ببطء وسأنطق الاتجاه.");
-    speak(m===4?"الاتجاهات الرئيسية. لف ببطء":"الرئيسية والفرعية. لف ببطء");
-    if(heading!==null){setTimeout(function(){cur=null;onHeading(heading)},1800)}
+    var t=m===4?"الاتجاهات الرئيسية. لف ببطء":"الرئيسية والفرعية. لف ببطء";
+    say(t);speak(t);
+    if(heading!==null){onHeading(heading)}
   };
   if(typeof DeviceOrientationEvent!=="undefined"&&typeof DeviceOrientationEvent.requestPermission==="function"){
     DeviceOrientationEvent.requestPermission().then(function(r){if(r==="granted")go();else say("لم يتم السماح بالوصول إلى حساس الاتجاه.")}).catch(function(){say("تعذر تشغيل حساس الاتجاه.")});
