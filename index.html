@@ -76,7 +76,7 @@ function headingFromEuler(alpha,beta,gamma){
   return norm(deg(Math.atan2(bx,by)));
 }
 function onHeading(raw){
-  if(heading===null)heading=raw;else heading=norm(heading+diff(raw,heading)*0.4);
+  if(heading===null)heading=raw;else{var d=diff(raw,heading);heading=Math.abs(d)<0.5?norm(raw):norm(heading+d*0.4)}
   $("deg").textContent=Math.floor(heading)%360+" درجة";
   if(!mode)return;
   var n=nameFor(heading);
